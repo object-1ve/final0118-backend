@@ -1,0 +1,65 @@
+CREATE DATABASE IF NOT EXISTS speech_qc_system DEFAULT CHARACTER SET utf8mb4;
+USE speech_qc_system;
+
+-- 1. 客户表
+CREATE TABLE customers (
+    customer_id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    phone VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+
+-- 3. 通话记录表 (图中 客户:通话记录 = 1:n, 客服:通话记录 = 1:n)
+CREATE TABLE call_records (
+    record_id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    staff_id INT NOT NULL,
+    call_start_time DATETIME NOT NULL,
+    call_end_time DATETIME,
+    duration INT COMMENT '通话时长(秒)',
+    FOREIGN KEY (customer_id) REFERENCES customers(customer_id),
+    FOREIGN KEY (staff_id) REFERENCES staff(staff_id)
+) ENGINE=InnoDB;
+
+-- 4. 语音数据表 (图中 通话记录:语音数据 = 1:1)
+CREATE TABLE voice_data (
+    voice_id INT AUTO_INCREMENT PRIMARY KEY,
+    record_id INT UNIQUE NOT NULL, -- UNIQUE 保证 1:1 关系
+    file_path VARCHAR(255) NOT NULL,
+    file_size INT,
+    format VARCHAR(10),
+    FOREIGN KEY (record_id) REFERENCES call_records(record_id)
+) ENGINE=InnoDB;
+
+-- 5. 情感级别结果表 (图中 语音数据:识别:情感结果 = 1:1)
+CREATE TABLE sentiment_results (
+    sentiment_id INT AUTO_INCREMENT PRIMARY KEY,
+    voice_id INT UNIQUE NOT NULL, -- 与语音数据 1:1
+    sentiment_score DECIMAL(5,2) COMMENT '情感分值',
+    sentiment_label VARCHAR(20) COMMENT '正面/负面/中性',
+    recognized_text TEXT COMMENT '语音识别后的文本内容',
+    FOREIGN KEY (voice_id) REFERENCES voice_data(voice_id)
+) ENGINE=InnoDB;
+
+-- 6. 质检结果表 (图中 通话记录:质检 = 1:1)
+CREATE TABLE qc_results (
+    qc_id INT AUTO_INCREMENT PRIMARY KEY,
+    record_id INT UNIQUE NOT NULL, -- 与通话记录 1:1
+    score INT COMMENT '质检打分',
+    comment TEXT COMMENT '质检评语',
+    qc_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (record_id) REFERENCES call_records(record_id)
+) ENGINE=InnoDB;
+
+-- 用户表：存储登录凭证
+CREATE TABLE users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    staff_id INT UNIQUE NOT NULL,          -- 关联 staff 表的员工 ID
+    username VARCHAR(50) UNIQUE NOT NULL,   -- 登录账号
+    password_hash VARCHAR(255) NOT NULL,    -- 加密后的密码
+    role ENUM('admin', 'inspector', 'agent') DEFAULT 'agent', -- 角色：管理员、质检员、坐席
+    last_login DATETIME,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (staff_id) REFERENCES staff(staff_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
